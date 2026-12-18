@@ -80,7 +80,7 @@ let transitioning = false;
 let transitionCallback = null;
 
 function initLevels() {
-  levels = [createGasLevel(), createApocalypseLevel(), createDoughLevel()];
+  levels = [createGasLevel(), createApocalypseLevel(), createDoughLevel(), createHalloweenLevel()];
 }
 
 function startGame() {
@@ -246,6 +246,34 @@ function updatePlaying(dt) {
 // ============================================================
 // DRAW
 // ============================================================
+function drawTouchControls() {
+  if (!IS_TOUCH) return;
+  if (state !== STATE.PLAYING && state !== STATE.PAUSED) return;
+  
+  const buttons = [
+    { b: touchButtons.left,   label: '◀', color: '#ffcc00' },
+    { b: touchButtons.right,  label: '▶', color: '#ffcc00' },
+    { b: touchButtons.jump,   label: 'JUMP', color: '#44ff44' },
+    { b: touchButtons.ability,label: 'E', color: '#ff6644' },
+  ];
+  
+  for (const { b, label, color } of buttons) {
+    ctx.fillStyle = b.active ? color + '88' : 'rgba(0,0,0,0.4)';
+    ctx.beginPath();
+    ctx.arc(b.x + b.w/2, b.y + b.h/2, b.w/2, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = b.active ? color : 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = b.active ? '#000' : 'rgba(255,255,255,0.7)';
+    ctx.font = label.length > 1 ? 'bold 16px "Courier New"' : 'bold 32px "Courier New"';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, b.x + b.w/2, b.y + b.h/2);
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+
 function draw() {
   ctx.clearRect(0, 0, W, H);
   
@@ -265,6 +293,7 @@ function draw() {
   }
   
   if (state !== STATE.CONTROLS) drawDialogue();
+  drawTouchControls();
   drawTransition();
 }
 
@@ -475,7 +504,8 @@ function drawLevelComplete() {
   const quotes = [
     '"You turned the gas off. HIGHLY unusual." - Eddie',
     '"We\'re all going to die! ...Nah, just kidding." - Eddie',
-    '"That bread is never seeing an oven." - Richie',
+    '"These notes are almost convincing! Almost!" - Richie',
+    '"The devil went brown! HA! I mean... SHAME." - Eddie',
   ];
   ctx.fillStyle = '#aaa';
   ctx.font = 'italic 16px "Courier New", monospace';
@@ -543,7 +573,7 @@ function drawWin() {
   ctx.fillText('YOU WIN!', W/2, H/2 - 100);
   ctx.fillStyle = '#fff';
   ctx.font = '22px "Courier New", monospace';
-  ctx.fillText('You survived GAS, APOCALYPSE, and DOUGH!', W/2, H/2 - 50);
+  ctx.fillText('You survived GAS, APOCALYPSE, DOUGH & HALLOWEEN!', W/2, H/2 - 50);
   ctx.fillText(`Final Score: ${score}`, W/2, H/2 - 15);
   
   const bounce = Math.abs(Math.sin(globalTimer * 4)) * 20;

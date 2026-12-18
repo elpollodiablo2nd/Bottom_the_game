@@ -6,17 +6,108 @@
 // ---------- Input ----------
 const keys = {};
 const keysPressed = {};
+const IS_TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+// Touch state mirrors keyboard state
+const touchState = { left: false, right: false, jump: false, ability: false };
+const touchPressed = { jump: false, ability: false };
+
 document.addEventListener('keydown', e => {
   if (!keys[e.code]) keysPressed[e.code] = true;
   keys[e.code] = true;
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
 });
 document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ---------- Touch input ----------
+// Virtual button zones (screen-space, set by game.js each frame)
+const touchButtons = {
+  left:   { x: 20,          y: H - 120, w: 80, h: 80, active: false },
+  right:  { x: 120,         y: H - 120, w: 80, h: 80, active: false },
+  jump:   { x: W - 120,     y: H - 120, w: 80, h: 80, active: false },
+  ability:{ x: W - 220,     y: H - 120, w: 80, h: 80, active: false },
+};
+
+function handleTouchStart(e) {
+  e.preventDefault();
+  initAudio();
+  for (const t of e.changedTouches) {
+    const r = canvas.getBoundingClientRect();
+    const tx = (t.clientX - r.left) * (canvas.width / r.width);
+    const ty = (t.clientY - r.top) * (canvas.height / r.height);
+    for (const name in touchButtons) {
+      const b = touchButtons[name];
+      if (tx >= b.x && tx <= b.x + b.w && ty >= b.y && ty <= b.y + b.h) {
+        b.active = true;
+        if (name === 'left') touchState.left = true;
+        if (name === 'right') touchState.right = true;
+        if (name === 'jump') { touchState.jump = true; touchPressed.jump = true; }
+        if (name === 'ability') { touchState.ability = true; touchPressed.ability = true; }
+      }
+    }
+    // Tap anywhere on menu screens = confirm
+    if (state === STATE.MENU || state === STATE.LEVEL_COMPLETE || state === STATE.GAME_OVER || state === STATE.WIN || state === STATE.LEVEL_INTRO || state === STATE.CONTROLS) {
+      keysPressed['Space'] = true;
+    }
+    // Menu item direct tap (menu items at y=320,370,420)
+    if (state === STATE.MENU && menuSelection !== 3) {
+      if (ty > 290 && ty < 340) { menuSelection = 0; keysPressed['Space'] = true; }
+      else if (ty > 340 && ty < 390) { menuSelection = 1; keysPressed['Space'] = true; }
+      else if (ty > 390 && ty < 450) { menuSelection = 2; keysPressed['Space'] = true; }
+    }
+    // Level select item tap
+    if (state === STATE.MENU && menuSelection === 3) {
+      for (let i=0; i<levels.length; i++) {
+        const itemY = 360 + i * 45;
+        if (ty > itemY - 30 && ty < itemY + 10) { levelSelectIndex = i; keysPressed['Space'] = true; break; }
+      }
+      // Back button zone
+      if (ty > H - 60) { menuSelection = 1; }
+    }
+    if (state === STATE.PLAYING && ty < H - 140) {
+      // Tap upper area to pause
+      keysPressed['Escape'] = true;
+    }
+  }
+}
+function handleTouchEnd(e) {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    const r = canvas.getBoundingClientRect();
+    const tx = (t.clientX - r.left) * (canvas.width / r.width);
+    const ty = (t.clientY - r.top) * (canvas.height / r.height);
+    for (const name in touchButtons) {
+      const b = touchButtons[name];
+      if (b.active && tx >= b.x - 20 && tx <= b.x + b.w + 20 && ty >= b.y - 20 && ty <= b.y + b.h + 20) {
+        b.active = false;
+        if (name === 'left') touchState.left = false;
+        if (name === 'right') touchState.right = false;
+        if (name === 'jump') touchState.jump = false;
+        if (name === 'ability') touchState.ability = false;
+      }
+    }
+  }
+  // Safety: release all if no touches remain
+  if (e.touches.length === 0) {
+    touchState.left = false; touchState.right = false;
+    touchState.jump = false; touchState.ability = false;
+    for (const n in touchButtons) touchButtons[n].active = false;
+  }
+}
+canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
+canvas.addEventListener('touchcancel', handleTouchEnd, { passive: false });
+canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
 function consumePress(code) {
   if (keysPressed[code]) { keysPressed[code] = false; return true; }
   return false;
 }
-function clearPresses() { for (const k in keysPressed) keysPressed[k] = false; }
+function clearPresses() {
+  for (const k in keysPressed) keysPressed[k] = false;
+  touchPressed.jump = false;
+  touchPressed.ability = false;
+}
 
 // ---------- Base Entity ----------
 class Entity {
@@ -46,27 +137,31 @@ class Player extends Entity {
     this.abilityCooldown = 0;
     this.abilityActive = 0;
     this.facing = 1;
+    this.codeBrownTimer = 0;
+    this.isDevil = false;
   }
   update(dt, level) {
     if (this.invincible > 0) this.invincible -= dt;
     if (this.abilityCooldown > 0) this.abilityCooldown -= dt;
     if (this.abilityActive > 0) this.abilityActive -= dt;
+    if (this.codeBrownTimer > 0) this.codeBrownTimer -= dt;
+    this.isDevil = level.isDevil || false;
 
     let moveX = 0;
-    if (keys['ArrowLeft'] || keys['KeyA']) { moveX -= 1; this.facing = -1; }
-    if (keys['ArrowRight'] || keys['KeyD']) { moveX += 1; this.facing = 1; }
+    if (keys['ArrowLeft'] || keys['KeyA'] || touchState.left) { moveX -= 1; this.facing = -1; }
+    if (keys['ArrowRight'] || keys['KeyD'] || touchState.right) { moveX += 1; this.facing = 1; }
     
     let spd = this.speed;
     if (this.abilityActive > 0) spd *= 1.8;
     this.vx = moveX * spd;
 
-    if ((consumePress('ArrowUp') || consumePress('KeyW') || consumePress('Space')) && this.onGround) {
+    if ((consumePress('ArrowUp') || consumePress('KeyW') || consumePress('Space') || touchPressed.jump) && this.onGround) {
       this.vy = this.jumpPower;
       this.onGround = false;
       SFX.jump();
     }
 
-    if (consumePress('KeyE') || consumePress('ShiftLeft') || consumePress('ShiftRight')) {
+    if (consumePress('KeyE') || consumePress('ShiftLeft') || consumePress('ShiftRight') || touchPressed.ability || touchState.ability) {
       if (this.abilityCooldown <= 0 && level.onAbility) {
         level.onAbility(this);
         this.abilityCooldown = level.abilityCooldown || 3;
@@ -127,12 +222,40 @@ class Player extends Entity {
   }
   draw() {
     if (this.invincible > 0 && Math.floor(this.invincible * 10) % 2 === 0) return;
-    let map = RICHIE_IDLE;
-    if (this.state === 'run') map = this.animFrame === 0 ? RICHIE_RUN1 : RICHIE_RUN2;
-    else if (this.state === 'jump') map = RICHIE_JUMP;
-    drawSprite(map, this.x - 4, this.y - 4, 3, this.flip, RICHIE_PAL);
+    let map, pal;
+    if (this.isDevil) {
+      pal = DEVIL_PAL;
+      if (this.state === 'run') map = this.animFrame === 0 ? DEVIL_RUN1 : DEVIL_RUN2;
+      else if (this.state === 'jump') map = DEVIL_JUMP;
+      else map = DEVIL_IDLE;
+    } else {
+      pal = RICHIE_PAL;
+      if (this.state === 'run') map = this.animFrame === 0 ? RICHIE_RUN1 : RICHIE_RUN2;
+      else if (this.state === 'jump') map = RICHIE_JUMP;
+      else map = RICHIE_IDLE;
+    }
+    drawSprite(map, this.x - 4, this.y - 4, 3, this.flip, pal);
+    
+    // Code brown stain overlay
+    if (this.codeBrownTimer > 0) {
+      ctx.fillStyle = `rgba(90, 60, 20, ${Math.min(0.7, this.codeBrownTimer * 0.3)})`;
+      ctx.beginPath();
+      ctx.ellipse(this.cx, this.y + this.h - 8, 12, 8, 0, 0, Math.PI*2);
+      ctx.fill();
+      // Stink lines
+      ctx.strokeStyle = `rgba(120, 90, 40, ${0.4 + Math.sin(globalTimer*8)*0.2})`;
+      ctx.lineWidth = 2;
+      for (let i=0; i<3; i++) {
+        const sx = this.cx - 8 + i * 8;
+        ctx.beginPath();
+        ctx.moveTo(sx, this.y + this.h);
+        ctx.quadraticCurveTo(sx + Math.sin(globalTimer*5 + i)*4, this.y + this.h + 8, sx, this.y + this.h + 16);
+        ctx.stroke();
+      }
+    }
+    
     if (this.abilityActive > 0) {
-      ctx.strokeStyle = 'rgba(255, 220, 0, ' + (0.5 + Math.sin(globalTimer*20)*0.3) + ')';
+      ctx.strokeStyle = this.isDevil ? 'rgba(255, 60, 0, ' + (0.5 + Math.sin(globalTimer*20)*0.3) + ')' : 'rgba(255, 220, 0, ' + (0.5 + Math.sin(globalTimer*20)*0.3) + ')';
       ctx.lineWidth = 2;
       ctx.strokeRect(this.x - 6, this.y - 6, this.w + 12, this.h + 12);
     }
@@ -298,12 +421,13 @@ class Match extends Entity {
 }
 
 class DoughBlob extends Entity {
-  constructor(x, y) {
+  constructor(x, y, variant='dough') {
     super(x, y, 30, 30);
     this.vx = rand(-1, 1);
     this.growRate = rand(0.02, 0.05);
     this.maxSize = rand(50, 80);
     this.phase = rand(0, Math.PI*2);
+    this.variant = variant;
   }
   update(dt, player) {
     const dx = player.cx - this.cx;
@@ -317,17 +441,41 @@ class DoughBlob extends Entity {
   }
   draw() {
     const wobble = Math.sin(globalTimer*5 + this.phase) * 3;
-    ctx.fillStyle = '#e8d4a8';
+    const isChemical = this.variant === 'chemical';
+    const mainColor = isChemical ? '#44aa44' : '#e8d4a8';
+    const darkColor = isChemical ? '#2a7a2a' : '#d4bc88';
+    const bubbleColor = isChemical ? '#88ff88' : '#d4bc88';
+    
+    ctx.fillStyle = mainColor;
     ctx.beginPath();
     ctx.ellipse(this.cx, this.cy, this.w/2 + wobble, this.h/2 - wobble, 0, 0, Math.PI*2);
     ctx.fill();
-    ctx.fillStyle = '#d4bc88';
+    ctx.fillStyle = darkColor;
     ctx.beginPath();
     ctx.ellipse(this.cx - 5, this.cy - 5, this.w/4, this.h/4, 0, 0, Math.PI*2);
     ctx.fill();
-    ctx.fillStyle = '#000';
-    ctx.fillRect(this.cx - 8, this.cy - 4, 4, 4);
-    ctx.fillRect(this.cx + 4, this.cy - 4, 4, 4);
+    
+    if (isChemical) {
+      // Bubbling chemical spill
+      ctx.fillStyle = bubbleColor;
+      for (let i=0; i<3; i++) {
+        const bx = this.cx - 10 + i * 10;
+        const by = this.cy - 8 + Math.sin(globalTimer*6 + i*2 + this.phase) * 4;
+        ctx.beginPath();
+        ctx.arc(bx, by, 3, 0, Math.PI*2);
+        ctx.fill();
+      }
+      // Skull warning
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('☠', this.cx, this.cy + 4);
+    } else {
+      // Menacing dough eyes
+      ctx.fillStyle = '#000';
+      ctx.fillRect(this.cx - 8, this.cy - 4, 4, 4);
+      ctx.fillRect(this.cx + 4, this.cy - 4, 4, 4);
+    }
   }
 }
 
@@ -408,7 +556,7 @@ class Valve extends Entity {
   }
   update(dt, player) {
     if (this.turned) return;
-    if (aabb(this, player) && (keys['KeyE'] || keys['ShiftLeft'])) {
+    if (aabb(this, player) && (keys['KeyE'] || keys['ShiftLeft'] || touchState.ability)) {
       this.progress += 0.02;
       this.angle += 0.1;
       if (Math.floor(this.progress * 10) !== Math.floor((this.progress - 0.02) * 10)) SFX.valve();

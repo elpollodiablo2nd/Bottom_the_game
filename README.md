@@ -11,10 +11,13 @@ Each level is based on a classic episode:
 | Level | Episode | Gameplay |
 |-------|---------|----------|
 | **GAS** | "Gas" | Turn 3 gas valves before the flat explodes. Dodge gas clouds. Eddie keeps striking matches. |
-| **APOCALYPSE** | "Apocalypse" (NYE 1999) | Collect 6 supplies and reach the barricade before midnight. Dodging falling debris. |
-| **DOUGH** | "Dough" | Knead 8 dough portions at the counters while living dough blobs chase you. |
+| **APOCALYPSE** | "Apocalypse" (NYE 1999) | Collect 6 supplies and reach the barricade before midnight. Dodge falling debris. |
+| **DOUGH** | "Dough" | Run a counterfeit money operation. Cook chemical batches at printing stations before the police raid. Dodge chemical spills from Eddie's mistakes. |
+| **HALLOWEEN** | "Halloween" | Richie dresses as the **Red Devil**. Collect treats while ghosts raise your **PANIC meter**. Fill it and... the devil goes **brown**. |
 
 ## Controls
+
+### Desktop
 
 | Key | Action |
 |-----|--------|
@@ -23,11 +26,20 @@ Each level is based on a classic episode:
 | `E` / `Shift` | Special ability / Interact |
 | `Esc` / `P` | Pause |
 
+### Mobile / Touch
+
+- **◀ ▶** buttons (bottom-left) — move
+- **JUMP** button (bottom-right) — jump
+- **E** button (bottom-right) — ability / interact
+- **Tap menu items** — navigate menus
+- **Tap upper area** during play — pause
+
 ## Abilities
 
 - **FAST HANDS** (Gas): Double valve-turning speed
 - **PANIC SPRINT** (Apocalypse): Burst of speed
-- **AGGRESSIVE KNEAD** (Dough): Instantly knead nearby dough, destroy blobs
+- **FAST FINGERS** (Dough): Instantly complete nearby printing stations
+- **DEVILISH ROAR** (Halloween): Scare away ghosts, reduce panic meter
 
 ## Running the Game
 
@@ -45,6 +57,7 @@ python3 -m http.server 8000
 - Pure HTML5 Canvas + JavaScript (ES6)
 - Programmatic pixel art (no image assets)
 - Web Audio API synthesized sound effects
+- Full mobile touch controls with on-screen buttons
 - Single-page, zero-dependency
 
 ---
