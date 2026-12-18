@@ -134,11 +134,22 @@ function drawTransition() {
 // ============================================================
 // UPDATE
 // ============================================================
+let prevStateForMusic = -1;
 function update(dt) {
   globalTimer += dt;
   updateDialogue(dt);
   updateTransition(dt);
-  
+
+  // Music management: play theme on menu, stop during gameplay
+  if (state !== prevStateForMusic) {
+    if (state === STATE.MENU && prevStateForMusic !== STATE.CONTROLS) {
+      playTheme();
+    } else if (prevStateForMusic === STATE.MENU && state !== STATE.MENU && state !== STATE.CONTROLS) {
+      stopTheme();
+    }
+    prevStateForMusic = state;
+  }
+
   switch (state) {
     case STATE.MENU: updateMenu(dt); break;
     case STATE.LEVEL_INTRO:
@@ -297,82 +308,273 @@ function draw() {
   drawTransition();
 }
 
+// ---- Pixel-art title screen background (homage to the original show) ----
+// Pre-rendered to an offscreen canvas for performance
+const titleBgCanvas = document.createElement('canvas');
+titleBgCanvas.width = W;
+titleBgCanvas.height = H;
+const tbg = titleBgCanvas.getContext('2d');
+let titleBgRendered = false;
+
+function renderTitleBackground() {
+  if (titleBgRendered) return;
+  titleBgRendered = true;
+  const c = tbg;
+
+  // Deep dramatic gradient - dark reds and blacks like the show's title sequence
+  const grad = c.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#0d0303');
+  grad.addColorStop(0.4, '#1a0808');
+  grad.addColorStop(0.7, '#2a0d0d');
+  grad.addColorStop(1, '#0a0202');
+  c.fillStyle = grad;
+  c.fillRect(0, 0, W, H);
+
+  // Pixelated backdrop wall with subtle brick pattern
+  c.fillStyle = 'rgba(60, 20, 20, 0.15)';
+  for (let y = 0; y < H; y += 16) {
+    for (let x = (y / 16) % 2 === 0 ? 0 : -16; x < W; x += 32) {
+      c.fillRect(x, y, 30, 14);
+    }
+  }
+
+  // Dramatic spotlight beams from top
+  for (let i = 0; i < 3; i++) {
+    const sx = W/2 + (i - 1) * 200;
+    const beamGrad = c.createLinearGradient(sx, 0, sx + (i-1)*80, H);
+    beamGrad.addColorStop(0, 'rgba(255, 220, 150, 0.08)');
+    beamGrad.addColorStop(1, 'rgba(255, 220, 150, 0)');
+    c.fillStyle = beamGrad;
+    c.beginPath();
+    c.moveTo(sx - 30, 0);
+    c.lineTo(sx + 30, 0);
+    c.lineTo(sx + 120 + (i-1)*80, H);
+    c.lineTo(sx - 120 + (i-1)*80, H);
+    c.closePath();
+    c.fill();
+  }
+
+  // Stage floor with perspective lines
+  c.fillStyle = '#150505';
+  c.fillRect(0, H - 80, W, 80);
+  c.strokeStyle = 'rgba(100, 40, 40, 0.3)';
+  c.lineWidth = 1;
+  for (let i = 0; i < 12; i++) {
+    c.beginPath();
+    c.moveTo(W/2 + (i - 6) * 30, H - 80);
+    c.lineTo(W/2 + (i - 6) * 120, H);
+    c.stroke();
+  }
+  c.beginPath();
+  c.moveTo(0, H - 40); c.lineTo(W, H - 40);
+  c.stroke();
+
+  // Pixel-art "BOTTOM" logo - large block letters with 3D shadow
+  drawPixelText(c, 'BOTTOM', W/2, 95, 12, '#ffcc00', '#8a6800', '#3a2800');
+
+  // "THE GAME" subtitle in pixel font
+  drawPixelText(c, 'THE GAME', W/2, 175, 5, '#ff4444', '#8a1010', '#3a0808');
+
+  // Decorative pixel border frame
+  c.strokeStyle = '#ffcc00';
+  c.lineWidth = 4;
+  c.strokeRect(8, 8, W - 16, H - 16);
+  c.strokeStyle = '#8a6800';
+  c.lineWidth = 2;
+  c.strokeRect(14, 14, W - 28, H - 28);
+  // Corner accents
+  c.fillStyle = '#ffcc00';
+  for (const [cx, cy] of [[8,8],[W-24,8],[8,H-24],[W-24,H-24]]) {
+    c.fillRect(cx, cy, 16, 16);
+  }
+  c.fillStyle = '#1a0808';
+  for (const [cx, cy] of [[12,12],[W-20,12],[12,H-20],[W-20,H-20]]) {
+    c.fillRect(cx, cy, 8, 8);
+  }
+}
+
+// Draw blocky pixel-art text (5x7 pixel font, scaled)
+function drawPixelText(c, text, centerX, y, scale, color, shadowColor, deepShadow) {
+  const FONT = {
+    'B': ['11110','10001','10001','11110','10001','10001','11110'],
+    'O': ['01110','10001','10001','10001','10001','10001','01110'],
+    'T': ['11111','00100','00100','00100','00100','00100','00100'],
+    'M': ['10001','11011','10101','10101','10001','10001','10001'],
+    'H': ['10001','10001','10001','11111','10001','10001','10001'],
+    'E': ['11111','10000','10000','11110','10000','10000','11111'],
+    'G': ['01110','10001','10000','10111','10001','10001','01110'],
+    'A': ['01110','10001','10001','11111','10001','10001','10001'],
+    ' ': ['00000','00000','00000','00000','00000','00000','00000'],
+  };
+  const charW = 6 * scale; // 5 pixels + 1 space
+  const totalW = text.length * charW - scale;
+  let startX = centerX - totalW / 2;
+
+  for (const ch of text) {
+    const glyph = FONT[ch] || FONT[' '];
+    for (let row = 0; row < 7; row++) {
+      for (let col = 0; col < 5; col++) {
+        if (glyph[row][col] === '1') {
+          const px = startX + col * scale;
+          const py = y + row * scale;
+          // Deep shadow (offset down-right)
+          c.fillStyle = deepShadow;
+          c.fillRect(px + scale, py + scale, scale, scale);
+          // Mid shadow
+          c.fillStyle = shadowColor;
+          c.fillRect(px + scale * 0.5, py + scale * 0.5, scale, scale);
+          // Main color
+          c.fillStyle = color;
+          c.fillRect(px, py, scale, scale);
+          // Top highlight
+          c.fillStyle = 'rgba(255,255,255,0.25)';
+          c.fillRect(px, py, scale, Math.max(1, scale * 0.3));
+        }
+      }
+    }
+    startX += charW;
+  }
+}
+
 function drawMenu() {
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, '#1a0a0a');
-  grad.addColorStop(0.5, '#2a1010');
-  grad.addColorStop(1, '#0a0505');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
-  
-  ctx.fillStyle = 'rgba(255, 200, 100, 0.03)';
+  renderTitleBackground();
+
+  // Draw pre-rendered background
+  ctx.drawImage(titleBgCanvas, 0, 0);
+
+  // Animated spotlight sweep
+  const sweepX = W/2 + Math.sin(globalTimer * 0.5) * 200;
+  const sweepGrad = ctx.createLinearGradient(sweepX, 0, sweepX, H);
+  sweepGrad.addColorStop(0, 'rgba(255, 230, 160, 0.06)');
+  sweepGrad.addColorStop(1, 'rgba(255, 230, 160, 0)');
+  ctx.fillStyle = sweepGrad;
   ctx.beginPath();
-  ctx.moveTo(W/2 - 100, 0); ctx.lineTo(W/2 + 100, 0);
-  ctx.lineTo(W/2 + 300, H); ctx.lineTo(W/2 - 300, H);
-  ctx.closePath(); ctx.fill();
-  
+  ctx.moveTo(sweepX - 40, 0);
+  ctx.lineTo(sweepX + 40, 0);
+  ctx.lineTo(sweepX + 140, H);
+  ctx.lineTo(sweepX - 140, H);
+  ctx.closePath();
+  ctx.fill();
+
+  // Floating dust particles in the spotlight
+  for (let i = 0; i < 30; i++) {
+    const dx = ((i * 173 + globalTimer * 15 * (1 + i % 3)) % W);
+    const dy = ((i * 97 + globalTimer * 8 * (1 + i % 2)) % (H - 100));
+    const alpha = 0.1 + Math.sin(globalTimer * 2 + i) * 0.08;
+    ctx.fillStyle = `rgba(255, 230, 180, ${alpha})`;
+    ctx.fillRect(dx, dy, 2, 2);
+  }
+
+  // Richie and Eddie in dramatic poses on either side of the title
+  const bounce = Math.sin(globalTimer * 2) * 4;
+  const lean = Math.sin(globalTimer * 1.5) * 0.05;
+
+  // Richie (left) - arms crossed, judgmental stare, larger scale
+  ctx.save();
+  ctx.translate(W/2 - 310, 230 + bounce);
+  ctx.rotate(-lean);
+  drawSprite(RICHIE_IDLE, 0, 0, 6, false, RICHIE_PAL);
+  ctx.restore();
+
+  // Eddie (right) - goofy pose, looking the other way
+  ctx.save();
+  ctx.translate(W/2 + 230, 240 - bounce);
+  ctx.rotate(lean);
+  drawSprite(EDDIE_IDLE, 0, 0, 6, true, EDDIE_PAL);
+  ctx.restore();
+
+  // Character name labels
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#000';
-  ctx.font = 'bold 72px "Courier New", monospace';
-  ctx.fillText('BOTTOM', W/2 + 4, 154);
-  ctx.fillStyle = '#ffcc00';
-  ctx.fillText('BOTTOM', W/2, 150);
-  ctx.fillStyle = '#ff4444';
-  ctx.font = 'bold 28px "Courier New", monospace';
-  ctx.fillText('T H E   G A M E', W/2, 195);
-  ctx.fillStyle = '#888';
-  ctx.font = '14px "Courier New", monospace';
-  ctx.fillText('A chaotic adventure starring Richie & Eddie', W/2, 230);
-  
-  const bounce = Math.sin(globalTimer * 3) * 5;
-  drawSprite(RICHIE_IDLE, W/2 - 280, 100 + bounce, 4, false, RICHIE_PAL);
-  drawSprite(EDDIE_IDLE, W/2 + 220, 110 - bounce, 4, true, EDDIE_PAL);
-  
+  ctx.fillStyle = 'rgba(255, 100, 100, 0.8)';
+  ctx.font = 'bold 14px "Courier New", monospace';
+  ctx.fillText('RICHIE', W/2 - 265, 390 + bounce);
+  ctx.fillStyle = 'rgba(100, 255, 100, 0.8)';
+  ctx.fillText('EDDIE', W/2 + 275, 395 - bounce);
+
   // Level select mode
   if (menuSelection === 3) {
+    // Darken background for readability
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillRect(W/2 - 250, 280, 500, 230);
+    ctx.strokeStyle = '#ffcc00';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(W/2 - 250, 280, 500, 230);
+
     ctx.fillStyle = '#ffcc00';
     ctx.font = 'bold 28px "Courier New", monospace';
-    ctx.fillText('SELECT LEVEL', W/2, 310);
-    for (let i=0; i<levels.length; i++) {
-      const y = 360 + i * 45;
+    ctx.textAlign = 'center';
+    ctx.fillText('SELECT LEVEL', W/2, 315);
+    for (let i = 0; i < levels.length; i++) {
+      const y = 360 + i * 38;
       if (i === levelSelectIndex) {
         ctx.fillStyle = `rgba(255, 200, 0, ${0.15 + Math.sin(globalTimer*5)*0.1})`;
-        ctx.fillRect(W/2 - 200, y - 28, 400, 38);
+        ctx.fillRect(W/2 - 200, y - 24, 400, 32);
         ctx.fillStyle = '#ffcc00';
-        ctx.font = 'bold 24px "Courier New", monospace';
+        ctx.font = 'bold 22px "Courier New", monospace';
         ctx.fillText('▶ ' + levels[i].name + ' ◀', W/2, y);
       } else {
-        ctx.fillStyle = '#666';
-        ctx.font = '20px "Courier New", monospace';
+        ctx.fillStyle = '#999';
+        ctx.font = '18px "Courier New", monospace';
         ctx.fillText(levels[i].name, W/2, y);
       }
     }
     ctx.fillStyle = '#888';
-    ctx.font = '14px "Courier New", monospace';
-    ctx.fillText('LEFT/RIGHT to choose, SPACE to play, ESC to go back', W/2, H - 40);
+    ctx.font = '13px "Courier New", monospace';
+    ctx.fillText('TAP or ←/→ to choose, SPACE to play, ESC to go back', W/2, H - 30);
     return;
   }
-  
+
+  // Menu items with pixel-art style buttons
   const items = ['START GAME', 'LEVEL SELECT', 'CONTROLS'];
-  for (let i=0; i<items.length; i++) {
-    const y = 320 + i * 50;
-    if (i === menuSelection) {
-      ctx.fillStyle = `rgba(255, 200, 0, ${0.15 + Math.sin(globalTimer*5)*0.1})`;
-      ctx.fillRect(W/2 - 150, y - 30, 300, 40);
+  for (let i = 0; i < items.length; i++) {
+    const y = 310 + i * 52;
+    const selected = i === menuSelection;
+    const btnW = 300, btnH = 40;
+    const btnX = W/2 - btnW/2;
+
+    if (selected) {
+      // Glowing selected button
+      const glow = 0.2 + Math.sin(globalTimer * 5) * 0.1;
+      ctx.fillStyle = `rgba(255, 200, 0, ${glow})`;
+      ctx.fillRect(btnX - 6, y - 28, btnW + 12, btnH + 8);
+      ctx.fillStyle = '#2a1a00';
+      ctx.fillRect(btnX, y - 24, btnW, btnH);
+      ctx.strokeStyle = '#ffcc00';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(btnX, y - 24, btnW, btnH);
       ctx.fillStyle = '#ffcc00';
-      ctx.font = 'bold 28px "Courier New", monospace';
-      ctx.fillText('▶ ' + items[i] + ' ◀', W/2, y);
+      ctx.font = 'bold 24px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('▶ ' + items[i] + ' ◀', W/2, y + 3);
     } else {
-      ctx.fillStyle = '#666';
-      ctx.font = '24px "Courier New", monospace';
-      ctx.fillText(items[i], W/2, y);
+      ctx.fillStyle = 'rgba(20, 10, 10, 0.8)';
+      ctx.fillRect(btnX, y - 24, btnW, btnH);
+      ctx.strokeStyle = '#555';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(btnX, y - 24, btnW, btnH);
+      ctx.fillStyle = '#888';
+      ctx.font = '20px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(items[i], W/2, y + 3);
     }
   }
-  
-  ctx.fillStyle = '#444';
+
+  // Footer
+  ctx.fillStyle = '#555';
   ctx.font = '12px "Courier New", monospace';
-  ctx.fillText('Inspired by the BBC comedy "Bottom" (1991-1995) - A fan tribute', W/2, H - 30);
-  ctx.fillText('Arrow Keys + Space + E. Good luck. You\'ll need it.', W/2, H - 14);
+  ctx.textAlign = 'center';
+  ctx.fillText('Inspired by the BBC comedy "Bottom" (1991-1995) — A fan tribute', W/2, H - 28);
+  ctx.fillStyle = '#444';
+  ctx.fillText(IS_TOUCH ? 'Tap to select • On-screen controls during play' : 'Arrow Keys + Space + E • Good luck. You\'ll need it.', W/2, H - 12);
+
+  // Music note indicator
+  if (musicPlaying) {
+    ctx.fillStyle = `rgba(255, 204, 0, ${0.5 + Math.sin(globalTimer * 4) * 0.3})`;
+    ctx.font = '16px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('♪', 24, H - 20);
+    ctx.fillText('♫', 40, H - 28 + Math.sin(globalTimer * 3) * 4);
+  }
 }
 
 function drawGame() {
@@ -608,5 +810,12 @@ function gameLoop(timestamp) {
 initLevels();
 requestAnimationFrame(gameLoop);
 
-document.addEventListener('click', initAudio, { once: true });
-document.addEventListener('keydown', initAudio, { once: true });
+// Audio requires user gesture — start theme on first interaction
+function firstInteraction() {
+  initAudio();
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  if (state === STATE.MENU) playTheme();
+}
+document.addEventListener('click', firstInteraction);
+document.addEventListener('keydown', firstInteraction);
+document.addEventListener('touchstart', firstInteraction, { passive: true });
