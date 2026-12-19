@@ -469,27 +469,27 @@ function drawMenu() {
   const bounce = Math.sin(globalTimer * 2) * 4;
   const lean = Math.sin(globalTimer * 1.5) * 0.05;
 
-  // Richie (left) - arms crossed, judgmental stare, larger scale
+  // Richie (left) - arms crossed, judgmental stare
   ctx.save();
-  ctx.translate(W/2 - 310, 230 + bounce);
+  ctx.translate(W/2 - 310, 200 + bounce);
   ctx.rotate(-lean);
-  drawSprite(RICHIE_IDLE, 0, 0, 6, false, RICHIE_PAL);
+  drawSprite(RICHIE_IDLE, 0, 0, 5, false, RICHIE_PAL);
   ctx.restore();
 
   // Eddie (right) - goofy pose, looking the other way
   ctx.save();
-  ctx.translate(W/2 + 230, 240 - bounce);
+  ctx.translate(W/2 + 230, 210 - bounce);
   ctx.rotate(lean);
-  drawSprite(EDDIE_IDLE, 0, 0, 6, true, EDDIE_PAL);
+  drawSprite(EDDIE_IDLE, 0, 0, 5, true, EDDIE_PAL);
   ctx.restore();
 
   // Character name labels
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255, 100, 100, 0.8)';
   ctx.font = 'bold 14px "Courier New", monospace';
-  ctx.fillText('RICHIE', W/2 - 265, 390 + bounce);
+  ctx.fillText('RICHIE', W/2 - 275, 390 + bounce);
   ctx.fillStyle = 'rgba(100, 255, 100, 0.8)';
-  ctx.fillText('EDDIE', W/2 + 275, 395 - bounce);
+  ctx.fillText('EDDIE', W/2 + 265, 395 - bounce);
 
   // Level select mode
   if (menuSelection === 3) {
@@ -779,8 +779,8 @@ function drawWin() {
   ctx.fillText(`Final Score: ${score}`, W/2, H/2 - 15);
   
   const bounce = Math.abs(Math.sin(globalTimer * 4)) * 20;
-  drawSprite(RICHIE_JUMP, W/2 - 120, H/2 + 30 - bounce, 4, false, RICHIE_PAL);
-  drawSprite(EDDIE_JUMP, W/2 + 60, H/2 + 40 - bounce, 4, true, EDDIE_PAL);
+  drawSprite(RICHIE_JUMP, W/2 - 120, H/2 + 10 - bounce, 3, false, RICHIE_PAL);
+  drawSprite(EDDIE_JUMP, W/2 + 60, H/2 + 20 - bounce, 3, true, EDDIE_PAL);
   
   ctx.fillStyle = '#aaa';
   ctx.font = 'italic 18px "Courier New", monospace';

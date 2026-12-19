@@ -125,7 +125,7 @@ class Entity {
 // ---------- Player (Richie) ----------
 class Player extends Entity {
   constructor(x, y) {
-    super(x, y, 24, 42);
+    super(x, y, 32, 56);
     this.speed = 4.5;
     this.jumpPower = -15;
     this.health = 3;
@@ -222,34 +222,36 @@ class Player extends Entity {
   }
   draw() {
     if (this.invincible > 0 && Math.floor(this.invincible * 10) % 2 === 0) return;
-    let map, pal;
+    let map, pal, offX, offY;
     if (this.isDevil) {
       pal = DEVIL_PAL;
+      offX = DEVIL_DRAW_OFFSET_X; offY = DEVIL_DRAW_OFFSET_Y;
       if (this.state === 'run') map = this.animFrame === 0 ? DEVIL_RUN1 : DEVIL_RUN2;
       else if (this.state === 'jump') map = DEVIL_JUMP;
       else map = DEVIL_IDLE;
     } else {
       pal = RICHIE_PAL;
+      offX = RICHIE_DRAW_OFFSET_X; offY = RICHIE_DRAW_OFFSET_Y;
       if (this.state === 'run') map = this.animFrame === 0 ? RICHIE_RUN1 : RICHIE_RUN2;
       else if (this.state === 'jump') map = RICHIE_JUMP;
       else map = RICHIE_IDLE;
     }
-    drawSprite(map, this.x - 4, this.y - 4, 3, this.flip, pal);
+    drawSprite(map, this.x + offX, this.y + offY, SPRITE_SCALE, this.flip, pal);
     
     // Code brown stain overlay
     if (this.codeBrownTimer > 0) {
       ctx.fillStyle = `rgba(90, 60, 20, ${Math.min(0.7, this.codeBrownTimer * 0.3)})`;
       ctx.beginPath();
-      ctx.ellipse(this.cx, this.y + this.h - 8, 12, 8, 0, 0, Math.PI*2);
+      ctx.ellipse(this.cx, this.y + this.h - 8, 14, 9, 0, 0, Math.PI*2);
       ctx.fill();
       // Stink lines
       ctx.strokeStyle = `rgba(120, 90, 40, ${0.4 + Math.sin(globalTimer*8)*0.2})`;
       ctx.lineWidth = 2;
       for (let i=0; i<3; i++) {
-        const sx = this.cx - 8 + i * 8;
+        const sx = this.cx - 10 + i * 10;
         ctx.beginPath();
         ctx.moveTo(sx, this.y + this.h);
-        ctx.quadraticCurveTo(sx + Math.sin(globalTimer*5 + i)*4, this.y + this.h + 8, sx, this.y + this.h + 16);
+        ctx.quadraticCurveTo(sx + Math.sin(globalTimer*5 + i)*4, this.y + this.h + 10, sx, this.y + this.h + 20);
         ctx.stroke();
       }
     }
@@ -265,7 +267,7 @@ class Player extends Entity {
 // ---------- Eddie (AI Companion) ----------
 class Eddie extends Entity {
   constructor(x, y) {
-    super(x, y, 22, 38);
+    super(x, y, 28, 48);
     this.speed = 2.8;
     this.animFrame = 0;
     this.animTimer = 0;
@@ -351,7 +353,7 @@ class Eddie extends Entity {
     let map = EDDIE_IDLE;
     if (this.state === 'run') map = this.animFrame === 0 ? EDDIE_RUN1 : EDDIE_RUN2;
     else if (this.state === 'jump') map = EDDIE_JUMP;
-    drawSprite(map, this.x - 3, this.y - 4, 3, this.flip, EDDIE_PAL);
+    drawSprite(map, this.x + EDDIE_DRAW_OFFSET_X, this.y + EDDIE_DRAW_OFFSET_Y, SPRITE_SCALE, this.flip, EDDIE_PAL);
     if (this.screamTimer > 0) {
       ctx.fillStyle = '#ff0';
       ctx.font = 'bold 20px "Courier New"';
