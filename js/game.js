@@ -135,9 +135,28 @@ function drawTransition() {
 // UPDATE
 // ============================================================
 let prevStateForMusic = -1;
+let isPortrait = false;
+
+function checkOrientation() {
+  if (!IS_TOUCH) { isPortrait = false; return; }
+  isPortrait = window.innerHeight > window.innerWidth;
+}
+window.addEventListener('resize', checkOrientation);
+window.addEventListener('orientationchange', checkOrientation);
+checkOrientation();
+
 function update(dt) {
   globalTimer += dt;
   updateDialogue(dt);
+  checkOrientation();
+
+  // Portrait mode on touch: freeze everything, show rotate warning
+  if (isPortrait) {
+    clearPresses();
+    updateTransition(dt);
+    return;
+  }
+
   updateTransition(dt);
 
   // Music management: play theme on menu, stop during gameplay
@@ -260,29 +279,88 @@ function updatePlaying(dt) {
 function drawTouchControls() {
   if (!IS_TOUCH) return;
   if (state !== STATE.PLAYING && state !== STATE.PAUSED) return;
-  
+
   const buttons = [
-    { b: touchButtons.left,   label: '◀', color: '#ffcc00' },
-    { b: touchButtons.right,  label: '▶', color: '#ffcc00' },
-    { b: touchButtons.jump,   label: 'JUMP', color: '#44ff44' },
-    { b: touchButtons.ability,label: 'E', color: '#ff6644' },
+    { b: touchButtons.left,    label: '◀',    color: '#ffcc00', size: 36 },
+    { b: touchButtons.right,   label: '▶',    color: '#ffcc00', size: 36 },
+    { b: touchButtons.jump,    label: 'JUMP', color: '#44ff44', size: 20 },
+    { b: touchButtons.ability, label: 'E',    color: '#ff6644', size: 36 },
+    { b: touchButtons.pause,   label: 'II',   color: '#888888', size: 20 },
   ];
-  
-  for (const { b, label, color } of buttons) {
-    ctx.fillStyle = b.active ? color + '88' : 'rgba(0,0,0,0.4)';
+
+  for (const { b, label, color, size } of buttons) {
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, r = b.w / 2;
+    // Outer glow when active
+    if (b.active) {
+      ctx.fillStyle = color + '33';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Button body
+    ctx.fillStyle = b.active ? color + 'aa' : 'rgba(0,0,0,0.45)';
     ctx.beginPath();
-    ctx.arc(b.x + b.w/2, b.y + b.h/2, b.w/2, 0, Math.PI*2);
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = b.active ? color : 'rgba(255,255,255,0.3)';
-    ctx.lineWidth = 3;
+    // Border
+    ctx.strokeStyle = b.active ? '#ffffff' : color + '66';
+    ctx.lineWidth = b.active ? 3 : 2;
     ctx.stroke();
-    ctx.fillStyle = b.active ? '#000' : 'rgba(255,255,255,0.7)';
-    ctx.font = label.length > 1 ? 'bold 16px "Courier New"' : 'bold 32px "Courier New"';
+    // Label
+    ctx.fillStyle = b.active ? '#000000' : 'rgba(255,255,255,0.85)';
+    ctx.font = `bold ${size}px "Courier New", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, b.x + b.w/2, b.y + b.h/2);
+    ctx.fillText(label, cx, cy + 1);
   }
   ctx.textBaseline = 'alphabetic';
+}
+
+// Portrait orientation warning for mobile
+function drawOrientationWarning() {
+  if (!IS_TOUCH) return;
+  if (window.innerWidth >= window.innerHeight) return; // Landscape = fine
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.92)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Rotating phone icon
+  const cx = W / 2, cy = H / 2 - 60;
+  const angle = Math.sin(globalTimer * 2) * 0.3;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  ctx.strokeStyle = '#ffcc00';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(-30, -50, 60, 100);
+  ctx.fillStyle = '#ffcc00';
+  ctx.fillRect(-5, 40, 10, 4);
+  ctx.restore();
+
+  // Rotation arrow
+  ctx.strokeStyle = '#ffcc00';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 80, -0.5, 1.5);
+  ctx.stroke();
+  ctx.fillStyle = '#ffcc00';
+  ctx.beginPath();
+  ctx.moveTo(cx + 70, cy + 40);
+  ctx.lineTo(cx + 85, cy + 30);
+  ctx.lineTo(cx + 75, cy + 55);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#ffcc00';
+  ctx.font = 'bold 32px "Courier New", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('ROTATE YOUR DEVICE', W / 2, H / 2 + 80);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '20px "Courier New", monospace';
+  ctx.fillText('Bottom is best played in landscape', W / 2, H / 2 + 120);
+  ctx.fillStyle = '#888888';
+  ctx.font = '16px "Courier New", monospace';
+  ctx.fillText('Turn your phone sideways 📐', W / 2, H / 2 + 155);
 }
 
 function draw() {
@@ -306,6 +384,9 @@ function draw() {
   if (state !== STATE.CONTROLS) drawDialogue();
   drawTouchControls();
   drawTransition();
+
+  // Portrait orientation warning overlays everything on touch devices
+  if (isPortrait) drawOrientationWarning();
 }
 
 // ---- Pixel-art title screen background (homage to the original show) ----

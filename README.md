@@ -28,11 +28,14 @@ Each level is based on a classic episode:
 
 ### Mobile / Touch
 
-- **◀ ▶** buttons (bottom-left) — move
+- **◀ ▶** buttons (bottom-left) — move (slide between them works)
 - **JUMP** button (bottom-right) — jump
-- **E** button (bottom-right) — ability / interact
-- **Tap menu items** — navigate menus
-- **Tap upper area** during play — pause
+- **E** button (bottom-right) — ability / interact (hold for valves, print stations)
+- **II** button (top-right) — pause
+- **Tap menu item once** to highlight, **tap again** to confirm
+- **Haptic feedback** on button presses (Android)
+- **Portrait mode** shows a rotate-device warning and pauses the game
+- Best played in **landscape** orientation
 
 ## Abilities
 

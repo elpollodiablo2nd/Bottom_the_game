@@ -12,6 +12,11 @@ const IS_TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 const touchState = { left: false, right: false, jump: false, ability: false };
 const touchPressed = { jump: false, ability: false };
 
+// Haptic feedback helper
+function haptic(ms = 20) {
+  if (navigator.vibrate) { try { navigator.vibrate(ms); } catch(e) {} }
+}
+
 document.addEventListener('keydown', e => {
   if (!keys[e.code]) keysPressed[e.code] = true;
   keys[e.code] = true;
@@ -20,84 +25,172 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keyup', e => { keys[e.code] = false; });
 
 // ---------- Touch input ----------
-// Virtual button zones (screen-space, set by game.js each frame)
+// Virtual button zones in canvas coordinate space (960x540).
+// Positioned above the dialogue box (which occupies y=460..530).
+// Larger buttons for fat-finger friendliness on mobile.
+const BTN_SIZE = 90;
+const BTN_Y = H - 200; // Above dialogue box zone
 const touchButtons = {
-  left:   { x: 20,          y: H - 120, w: 80, h: 80, active: false },
-  right:  { x: 120,         y: H - 120, w: 80, h: 80, active: false },
-  jump:   { x: W - 120,     y: H - 120, w: 80, h: 80, active: false },
-  ability:{ x: W - 220,     y: H - 120, w: 80, h: 80, active: false },
+  left:   { x: 24,          y: BTN_Y, w: BTN_SIZE, h: BTN_SIZE, active: false, touchId: null },
+  right:  { x: 24 + BTN_SIZE + 16, y: BTN_Y, w: BTN_SIZE, h: BTN_SIZE, active: false, touchId: null },
+  jump:   { x: W - 24 - BTN_SIZE,     y: BTN_Y, w: BTN_SIZE, h: BTN_SIZE, active: false, touchId: null },
+  ability:{ x: W - 24 - BTN_SIZE*2 - 16, y: BTN_Y, w: BTN_SIZE, h: BTN_SIZE, active: false, touchId: null },
+  pause:  { x: W - 70, y: 16, w: 50, h: 50, active: false, touchId: null },
 };
+
+// Track which touch point is on which button (for multi-touch + sliding)
+const activeTouches = new Map(); // touchId -> buttonName
+
+function canvasCoords(t) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (t.clientX - r.left) * (canvas.width / r.width),
+    y: (t.clientY - r.top) * (canvas.height / r.height),
+  };
+}
+
+function buttonAt(x, y) {
+  for (const name in touchButtons) {
+    const b = touchButtons[name];
+    // Circular hit test with slight padding
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const dx = x - cx, dy = y - cy;
+    if (dx * dx + dy * dy <= (b.w / 2 + 10) * (b.w / 2 + 10)) return name;
+  }
+  return null;
+}
+
+function setButton(name, active) {
+  const b = touchButtons[name];
+  if (!b) return;
+  if (b.active === active) return;
+  b.active = active;
+  if (name === 'left') touchState.left = active;
+  if (name === 'right') touchState.right = active;
+  if (name === 'jump') { touchState.jump = active; if (active) touchPressed.jump = true; }
+  if (name === 'ability') { touchState.ability = active; if (active) touchPressed.ability = true; }
+  if (active && name !== 'pause') haptic(15);
+}
+
+function releaseAllButtons() {
+  for (const name in touchButtons) setButton(name, false);
+  activeTouches.clear();
+}
 
 function handleTouchStart(e) {
   e.preventDefault();
   initAudio();
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+
+  // Ignore game touches in portrait — orientation warning is showing
+  if (window.innerHeight > window.innerWidth) return;
+
   for (const t of e.changedTouches) {
-    const r = canvas.getBoundingClientRect();
-    const tx = (t.clientX - r.left) * (canvas.width / r.width);
-    const ty = (t.clientY - r.top) * (canvas.height / r.height);
-    for (const name in touchButtons) {
-      const b = touchButtons[name];
-      if (tx >= b.x && tx <= b.x + b.w && ty >= b.y && ty <= b.y + b.h) {
-        b.active = true;
-        if (name === 'left') touchState.left = true;
-        if (name === 'right') touchState.right = true;
-        if (name === 'jump') { touchState.jump = true; touchPressed.jump = true; }
-        if (name === 'ability') { touchState.ability = true; touchPressed.ability = true; }
+    const { x: tx, y: ty } = canvasCoords(t);
+    const btn = buttonAt(tx, ty);
+
+    if (btn) {
+      activeTouches.set(t.identifier, btn);
+      if (btn === 'pause') {
+        keysPressed['Escape'] = true;
+        haptic(30);
+      } else {
+        setButton(btn, true);
       }
+      continue;
     }
-    // Tap anywhere on menu screens = confirm
-    if (state === STATE.MENU || state === STATE.LEVEL_COMPLETE || state === STATE.GAME_OVER || state === STATE.WIN || state === STATE.LEVEL_INTRO || state === STATE.CONTROLS) {
+
+    // --- Menu / overlay screens: tap to navigate ---
+    if (state === STATE.MENU) {
+      handleMenuTap(tx, ty);
+    } else if (state === STATE.LEVEL_COMPLETE || state === STATE.GAME_OVER ||
+               state === STATE.WIN || state === STATE.LEVEL_INTRO ||
+               state === STATE.CONTROLS || state === STATE.PAUSED) {
       keysPressed['Space'] = true;
-    }
-    // Menu item direct tap (menu items at y=320,370,420)
-    if (state === STATE.MENU && menuSelection !== 3) {
-      if (ty > 290 && ty < 340) { menuSelection = 0; keysPressed['Space'] = true; }
-      else if (ty > 340 && ty < 390) { menuSelection = 1; keysPressed['Space'] = true; }
-      else if (ty > 390 && ty < 450) { menuSelection = 2; keysPressed['Space'] = true; }
-    }
-    // Level select item tap
-    if (state === STATE.MENU && menuSelection === 3) {
-      for (let i=0; i<levels.length; i++) {
-        const itemY = 360 + i * 45;
-        if (ty > itemY - 30 && ty < itemY + 10) { levelSelectIndex = i; keysPressed['Space'] = true; break; }
-      }
-      // Back button zone
-      if (ty > H - 60) { menuSelection = 1; }
-    }
-    if (state === STATE.PLAYING && ty < H - 140) {
-      // Tap upper area to pause
-      keysPressed['Escape'] = true;
+      haptic(20);
     }
   }
 }
+
+function handleMenuTap(tx, ty) {
+  haptic(20);
+  if (menuSelection === 3) {
+    // Level select: items at y = 360 + i*38, highlighted box from y-24 to y+8
+    for (let i = 0; i < levels.length; i++) {
+      const itemY = 360 + i * 38;
+      if (ty >= itemY - 28 && ty <= itemY + 12 && tx >= W/2 - 200 && tx <= W/2 + 200) {
+        if (levelSelectIndex === i) {
+          keysPressed['Space'] = true; // Tap again to confirm
+        } else {
+          levelSelectIndex = i;
+          SFX.select();
+        }
+        return;
+      }
+    }
+    // Back: tap outside the panel
+    if (ty < 280 || ty > 510) { menuSelection = 1; SFX.select(); }
+    return;
+  }
+
+  // Main menu: buttons at y = 310 + i*52, each 40px tall from y-24 to y+16
+  const menuItems = [
+    { y0: 286, y1: 330, idx: 0 },  // START GAME   (y=310)
+    { y0: 338, y1: 382, idx: 1 },  // LEVEL SELECT (y=362)
+    { y0: 390, y1: 434, idx: 2 },  // CONTROLS     (y=414)
+  ];
+  for (const item of menuItems) {
+    if (ty >= item.y0 && ty <= item.y1 && tx >= W/2 - 160 && tx <= W/2 + 160) {
+      if (menuSelection === item.idx) {
+        keysPressed['Space'] = true; // Tap selected item again to confirm
+      } else {
+        menuSelection = item.idx;
+        SFX.select();
+      }
+      return;
+    }
+  }
+}
+
+function handleTouchMove(e) {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    const prevBtn = activeTouches.get(t.identifier);
+    if (!prevBtn) continue;
+    const { x: tx, y: ty } = canvasCoords(t);
+    const newBtn = buttonAt(tx, ty);
+    // Slide between buttons: release old, press new
+    if (newBtn !== prevBtn) {
+      setButton(prevBtn, false);
+      if (newBtn && newBtn !== 'pause') {
+        activeTouches.set(t.identifier, newBtn);
+        setButton(newBtn, true);
+      } else if (newBtn === 'pause') {
+        activeTouches.delete(t.identifier);
+      } else {
+        activeTouches.delete(t.identifier);
+      }
+    }
+  }
+}
+
 function handleTouchEnd(e) {
   e.preventDefault();
   for (const t of e.changedTouches) {
-    const r = canvas.getBoundingClientRect();
-    const tx = (t.clientX - r.left) * (canvas.width / r.width);
-    const ty = (t.clientY - r.top) * (canvas.height / r.height);
-    for (const name in touchButtons) {
-      const b = touchButtons[name];
-      if (b.active && tx >= b.x - 20 && tx <= b.x + b.w + 20 && ty >= b.y - 20 && ty <= b.y + b.h + 20) {
-        b.active = false;
-        if (name === 'left') touchState.left = false;
-        if (name === 'right') touchState.right = false;
-        if (name === 'jump') touchState.jump = false;
-        if (name === 'ability') touchState.ability = false;
-      }
+    const btn = activeTouches.get(t.identifier);
+    if (btn) {
+      setButton(btn, false);
+      activeTouches.delete(t.identifier);
     }
   }
   // Safety: release all if no touches remain
-  if (e.touches.length === 0) {
-    touchState.left = false; touchState.right = false;
-    touchState.jump = false; touchState.ability = false;
-    for (const n in touchButtons) touchButtons[n].active = false;
-  }
+  if (e.touches.length === 0) releaseAllButtons();
 }
+
 canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
 canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
 canvas.addEventListener('touchcancel', handleTouchEnd, { passive: false });
-canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 
 function consumePress(code) {
   if (keysPressed[code]) { keysPressed[code] = false; return true; }
